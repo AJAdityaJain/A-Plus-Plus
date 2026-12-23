@@ -2,7 +2,36 @@
 
 #include "Lexer.h"
 #include <sstream>
+enum StatementType {
+	NONE_STMT,
+	BOOL_STMT,
+	SHORT_STMT,
+	INT_STMT,
+	FLOAT_STMT,
+	DOUBLE_STMT,
+	LONG_STMT,
+	STRING_STMT,
+	SIZE,
+	ARRAY,
+	ACCESSOR,
+	REFERENCE,
 
+	REGISTER,
+	PTR,
+	COMPILETIME_TOKEN,
+
+	FUNC_CALL,
+	FUNC_DEFINITION,
+	ASSIGNMENT,
+	WHILE_STMT,
+	IF_STMT,
+	INTERUPT,
+	MULTI_OPERATION,
+	UN_OPERATION,
+	SCOPE,
+};
+
+/*
 
 struct Variable {
 	bool isConst = false;
@@ -43,7 +72,6 @@ struct CodeBlock final : Statement {
 
 	~CodeBlock() override {
 		code.clear();
-		code.shrink_to_fit();
 	}
 
 	explicit CodeBlock(const vector<Statement*>& code) {
@@ -169,7 +197,6 @@ struct Array final: Value
 			delete v;
 		}
 		values.clear();
-		values.shrink_to_fit();
 	}
 
 	explicit Array(const vector<Value*>& val, const AsmSize size) {
@@ -183,7 +210,7 @@ struct Accessor final : Value
 	Value* accessed;
 	Value* index;
 
-	~Accessor() {
+	~Accessor() override {
 		delete accessed;
 		delete index;
 	}
@@ -449,7 +476,7 @@ struct Pointer final: Value {
 			prefix = "qword ";
 			break;
 		case 16: {
-				if(size.prec == 1)
+				if(size.precision == 1)
 					prefix = "dword ";
 				else
 					prefix = "qword ";
@@ -500,3 +527,4 @@ static void checkDepth(const TokenType tt, int&depth)
 	if(tt == BRACKET_OPEN || tt == CURLY_OPEN || tt == PARENTHESIS_OPEN) depth++;
 	else if(tt == BRACKET_CLOSE || tt == CURLY_CLOSE || tt == PARENTHESIS_CLOSE) depth--;
 }
+*/

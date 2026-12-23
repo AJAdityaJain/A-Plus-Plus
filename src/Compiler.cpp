@@ -1,6 +1,6 @@
 // ReSharper disable CppDFATimeOver
 #include "Compiler.h"
-
+/*
 void compile(const vector<Statement*>& tree, const int stack, const string& loc, const string& fasmdir, const string& msvcrt, const string& libd)
 {
 	addToData("scanstr db '                                                                                                                                '");
@@ -1279,4 +1279,4 @@ AsmSize getSize(Value* v, Func* fn, const bool inp) // NOLINT(*-no-recursion)
 
 	aThrowError(UNKNOWN_VALUE, -1);
 	return VOID_SIZE;
-}
+}*/

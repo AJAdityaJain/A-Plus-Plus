@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DebugLogger.h"
-
+/*
 
 inline Register* regs1[14] = {
 
@@ -297,4 +297,4 @@ static void restorePreserved() {
 
 		saves.clear();
 		saves.shrink_to_fit();
-	}
+	}*/

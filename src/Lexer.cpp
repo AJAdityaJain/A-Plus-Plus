@@ -4,7 +4,7 @@ bool is_alphanum_underscore(const char c) {
 	return isalnum(c) || c == '_';
 }
 
-void tokenize(const vector<string>& lines, vector<Token*>& tokens, map<string, unsigned int>& symbols)
+void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, unsigned int>& symbols)
 {
 	string tempString;
 
@@ -80,54 +80,38 @@ void tokenize(const vector<string>& lines, vector<Token*>& tokens, map<string, u
 						case ' ': case '\r': case '\t': tempString.pop_back();break;
 						case '\n': lineIdx++; tempString.pop_back();break;
 						case '$': {
-							if (tokens.back()->getType() == SIZE_T) {
-								auto Sztoken = dynamic_cast<SizeToken*>(tokens.back());
-								Sztoken->value.sub = &Sztoken->value;
-								Sztoken->value.prec = 255;
-								Sztoken->value.sz = 8;
-							}
-							else {
-								token = ATR;
-							}
-							break;
+							throw runtime_error("unsupported character");
+//							if (tokens.back()->getType() == SIZE_T) {auto Sztoken = dynamic_cast<SizeToken*>(tokens.back());Sztoken->value.sub = &Sztoken->value;Sztoken->value.precision = 255;Sztoken->value.sz = 8;}else {token = ATR;}break;
 						}
 						default: { inwhat = 2; cont = true; }break;
 					}
 
-					if(token == LINE_END)tokens.push_back(new LineToken{ lineIdx  });
-					else if(token == ASSIGN)tokens.push_back(new AssignToken{ EQUALS  });
-					else if(token != NONE)tokens.push_back(new KeyWordToken{ token});
-					else if(tokenmul != NONE_BI_OPERATOR || tokenun != NONE_UN_OPERATOR)tokens.push_back(new OperatorToken{ tokenmul, tokenun  });
+					if(token == LINE_END)tokens.push_back({LINE_END, lineIdx });
+					else if(token == ASSIGN)tokens.push_back({ASSIGN,lineIdx, NONE_BI_OPERATOR  });
+					else if(token != NONE)tokens.push_back({ token,lineIdx});
+					else if(tokenmul != NONE_BI_OPERATOR)
+						tokens.push_back( {OPERATOR,lineIdx, tokenmul  });
+					else if (tokenun != NONE_UN_OPERATOR)
+						tokens.push_back({OPERATOR,lineIdx, tokenun});
 
 					if(i < line.size() -1)
 					{
 						if (line[i+1] == '=')
 						{
-							Token* replace = nullptr;
+							Token replace = {};
+							replace.type = NONE;
 							if(token == ASSIGN)
-								replace = new OperatorToken(COMPARISON);
-							else if(tokenmul != NONE_BI_OPERATOR)
-								switch (tokenmul)
-								{
-								case PLUS:replace = new AssignToken(PLUS_EQUAL); break;
-								case MINUS:replace = new AssignToken(MINUS_EQUAL); break;
-								case MULTIPLY:replace = new AssignToken(MULTIPLY_EQUAL); break;
-								case DIVIDE:replace = new AssignToken(DIVIDE_EQUAL); break;
-								case GREATER_THAN:replace = new OperatorToken(GREATER_THAN_EQUAL); break;
-								case SMALLER_THAN:replace = new OperatorToken(SMALLER_THAN_EQUAL); break;
-								case BITWISE_AND:replace = new AssignToken(BITWISE_AND_EQUAL); break;
-								case BITWISE_OR:replace = new AssignToken(BITWISE_OR_EQUAL); break;
-								case MODULO:replace = new AssignToken(MODULO_EQUAL); break;
-								default:aThrowError(UNKNOWN_OPERATION,lineIdx);
-								}
-							else if(tokenun != NONE_UN_OPERATOR)
-								switch (tokenun)
-								{
-								case NOT:replace = new OperatorToken(NOT_EQUAL); break;
-								default:aThrowError(UNKNOWN_OPERATION,lineIdx);
-								}
-
-							if(replace != nullptr)
+								replace = {OPERATOR,lineIdx, COMPARISON};
+							else if(tokenmul != NONE_BI_OPERATOR) {
+								if ( tokenmul == GREATER_THAN)replace = {OPERATOR,lineIdx,	GREATER_THAN_EQUAL};
+								else if ( tokenmul == SMALLER_THAN)replace = {OPERATOR,lineIdx,	SMALLER_THAN_EQUAL};
+								else replace = {ASSIGN,lineIdx, tokenmul};
+							}
+							else if(tokenun != NONE_UN_OPERATOR) {
+								if (tokenun == NOT) replace =  {OPERATOR, lineIdx,NOT_EQUAL};
+								else aThrowError(UNKNOWN_OPERATION,lineIdx);
+							}
+							if(replace.type != NONE)
 							{
 								tokens.pop_back();
 								tokens.push_back(replace);
@@ -159,7 +143,7 @@ void tokenize(const vector<string>& lines, vector<Token*>& tokens, map<string, u
 				if(c == strStart) {
 					inwhat = 0;
 					strStart = ' ';
-					tokens.push_back(new StringToken{
+					tokens.push_back({ STRING,lineIdx,
 						tempString.substr(1,tempString.length()-2)
 						});
 					tempString = "";
@@ -172,38 +156,33 @@ void tokenize(const vector<string>& lines, vector<Token*>& tokens, map<string, u
 					string sub = tempString.substr(0, tempString.size() - 1);
 					i--;
 
-					if (sub == "func")			tokens.push_back(new KeyWordToken{ FUNC });
-					else if (sub == "if")		tokens.push_back(new KeyWordToken{ IF  });
-					else if (sub == "else")
-					{
-						if(tokens.back()->getType() != CURLY_CLOSE)
-							tokens.push_back(new KeyWordToken{ CURLY_CLOSE });
-						tokens.push_back(new KeyWordToken{ ELSE  });
-					}
-					else if (sub == "while")	tokens.push_back(new KeyWordToken{ WHILE  });
-					else if (sub == "loop")		tokens.push_back(new KeyWordToken{ LOOP  });
-					else if (sub == "pool")		tokens.push_back(new KeyWordToken{ POOL  });
-					else if (sub == "with")		tokens.push_back(new KeyWordToken{ WITH  });
-					else if (sub == "return")	tokens.push_back(new KeyWordToken{ RETURN  });
-					else if (sub == "stop")		tokens.push_back(new KeyWordToken{ STOP  });
-					else if (sub == "skip")		tokens.push_back(new KeyWordToken{ SKIP  });
-					else if (sub == "do")		tokens.push_back(new KeyWordToken{ CURLY_OPEN });
-					else if (sub == "end")		tokens.push_back(new KeyWordToken{ CURLY_CLOSE });
-					else if (sub == "and")		tokens.push_back(new OperatorToken{ AND  });
-					else if (sub == "or")		tokens.push_back(new OperatorToken{ OR  });
-					else if (sub == "xor")		tokens.push_back(new OperatorToken{ XOR });
-					else if (sub == "true")		tokens.push_back(new BooleanToken{ true  });
-					else if (sub == "false")	tokens.push_back(new BooleanToken{ false  });
-					else if (sub == "void")		tokens.push_back(new SizeToken{ VOID_SIZE  });
-					else if (sub == "bool")		tokens.push_back(new SizeToken{ BOOL_SIZE  });
-					else if (sub == "int")		tokens.push_back(new SizeToken{ INT_SIZE  });
-					else if (sub == "float")	tokens.push_back(new SizeToken{ FLOAT_SIZE });
-					else if (sub == "double")	tokens.push_back(new SizeToken{ DOUBLE_SIZE });
-					else if (sub == "short")	tokens.push_back(new SizeToken{ SHORT_SIZE });
-					else if (sub == "long")		tokens.push_back(new SizeToken{ LONG_SIZE });
-					else if (sub == "string")	tokens.push_back(new SizeToken{ STRPTR_SIZE });
+					if (sub == "func")			tokens.push_back({FUNC,lineIdx });
+					else if (sub == "if")		tokens.push_back({ IF,lineIdx  });
+					else if (sub == "else")		tokens.push_back({ ELSE,lineIdx  });
+					else if (sub == "while")	tokens.push_back({ WHILE,lineIdx  });
+					else if (sub == "loop")		tokens.push_back({ LOOP,lineIdx  });
+					else if (sub == "pool")		tokens.push_back({ POOL,lineIdx  });
+					else if (sub == "with")		tokens.push_back({ WITH,lineIdx  });
+					else if (sub == "return")	tokens.push_back({ RETURN,lineIdx  });
+					else if (sub == "stop")		tokens.push_back({ STOP,lineIdx  });
+					else if (sub == "skip")		tokens.push_back({ SKIP,lineIdx  });
+					else if (sub == "do")		tokens.push_back({ CURLY_OPEN,lineIdx });
+					else if (sub == "end")		tokens.push_back({ CURLY_CLOSE,lineIdx });
+					else if (sub == "and")		tokens.push_back({OPERATOR,lineIdx, AND  });
+					else if (sub == "or")		tokens.push_back({OPERATOR,lineIdx, OR  });
+					else if (sub == "xor")		tokens.push_back({OPERATOR,lineIdx, XOR });
+					else if (sub == "true")		tokens.push_back({BOOL,lineIdx, true  });
+					else if (sub == "false")	tokens.push_back({BOOL,lineIdx, false  });
+					else if (sub == "void")		tokens.push_back({SIZE_T,lineIdx, VOID_SIZE  });
+					else if (sub == "bool")		tokens.push_back({SIZE_T,lineIdx, BOOL_SIZE  });
+					else if (sub == "int")		tokens.push_back({SIZE_T,lineIdx, INT_SIZE  });
+					else if (sub == "float")	tokens.push_back({SIZE_T,lineIdx, FLOAT_SIZE });
+					else if (sub == "double")	tokens.push_back({SIZE_T,lineIdx, DOUBLE_SIZE });
+					else if (sub == "short")	tokens.push_back({SIZE_T,lineIdx, SHORT_SIZE });
+					else if (sub == "long")		tokens.push_back({SIZE_T,lineIdx, LONG_SIZE });
+					else if (sub == "string")	tokens.push_back({SIZE_T,lineIdx, STRPTR_SIZE });
 					else {
-						switch (isNumeric(sub))
+						switch (auto t = literal_type(sub))
 						{
 						case ID:
 							{
@@ -212,20 +191,20 @@ void tokenize(const vector<string>& lines, vector<Token*>& tokens, map<string, u
 										aThrowError(ILLEGAL_CHARACTER,lineIdx);
 
 								if (symbols.contains(sub))
-									tokens.push_back(new IdentifierToken{ symbols[sub]  });
+									tokens.push_back({t,lineIdx, symbols[sub]  });
 								else {
 									symbols.insert({ sub, idx });
-									tokens.push_back(new IdentifierToken{ idx  });
+									tokens.push_back({ t,lineIdx,idx  });
 									idx++;
 								}
 								break;
 							}
-						case INT:tokens.push_back(new IntToken{ stoi(sub)  });						break;
-						case SHORT:tokens.push_back(new ShortToken{ static_cast<short>(stoi(sub))  });	break;
-						case LONG:tokens.push_back(new LongToken{ stol(sub)  });					break;
-						case FLOAT:tokens.push_back(new FloatToken{ stof(sub)  });					break;
-						case DOUBLE:tokens.push_back(new DoubleToken{ stod(sub)  });				break;
-						default:aThrowError(ILLEGAL_CHARACTER,lineIdx);											break;
+						case INT:tokens.push_back({t,lineIdx, stoi(sub)  });					break;
+						case SHORT:tokens.push_back({t,lineIdx,(stoi(sub))  });				break;
+						case LONG:tokens.push_back({ t,lineIdx,stol(sub)  });					break;
+						case FLOAT:tokens.push_back({ t,lineIdx,stof(sub)  });					break;
+						case DOUBLE:tokens.push_back({t,lineIdx, stod(sub)  });				break;
+						default:aThrowError(ILLEGAL_CHARACTER,lineIdx);										break;
 						}
 					}
 					tempString = "";
@@ -245,7 +224,7 @@ void tokenize(const vector<string>& lines, vector<Token*>& tokens, map<string, u
 }
 
 
-TokenType isNumeric(const std::string& str) {
+TokenType literal_type(const std::string& str) {
 	size_t i = 0;
 	if (str[i] == '+' || str[i] == '-') {
 		++i;

@@ -27,8 +27,6 @@ add_executable (appx
         src/WFile.h
         src/WFile.cpp
         src/DebugLogger.h
-        src/FATMaker.h
-        src/FATMaker.cpp
         src/Linker.h
         src/Linker.cpp
 )

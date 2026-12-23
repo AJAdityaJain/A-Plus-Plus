@@ -68,7 +68,7 @@ void pipeline()
     if(output.empty())
         output = replaceFileExtension(files[0]);
 
-    vector<Statement*> tree;
+    //vector<Statement*> tree;
     for (const auto& file : files)
     {
         vector<string> programString;
@@ -81,34 +81,33 @@ void pipeline()
         tempString.clear();
         tempString.shrink_to_fit();
 
-        vector<Token*> tokens;
+        std::vector<Token> tokens;
         tokenize(programString, tokens, symbols);
         programString.clear();
         programString.shrink_to_fit();
 
 
-        const vector<Statement*> new_tree = parse(tokens);
-        tree.insert(tree.end(), new_tree.begin(), new_tree.end());
+        //const vector<Statement*> new_tree = parse(tokens);
+        //tree.insert(tree.end(), new_tree.begin(), new_tree.end());
 
-        for(const auto* t : tokens)
-            delete t;
         tokens.clear();
         tokens.shrink_to_fit();
     }
-    globalRefs.emplace_back(nullptr, 0, INT_SIZE, IdentifierToken(LEN), 0);
-    globalRefs.emplace_back(nullptr, 0, INT_SIZE, IdentifierToken(SIZEOF), 0);
-    globalRefs.emplace_back(nullptr, 0, STRPTR_SIZE, IdentifierToken(COPY), 0);
-    globalRefs.emplace_back(nullptr, 0, VOID_SIZE, IdentifierToken(CAST), 0);
-    for (const auto st : tree)
-        if (st->getType() == FUNC_DEFINITION)
-        {
-            const auto fns = dynamic_cast<Func*>(st);
-            globalRefs.emplace_back(nullptr, 0, fns->returns, fns->name, 0);
-        }
-    compile(tree, stackKB, midput, fasmdir.string(), msvcrt, libd.string());
-    for (const Statement* s : tree) delete s;
+//    globalRefs.emplace_back(nullptr, 0, INT_SIZE, IdentifierToken(LEN), 0);
+ //   globalRefs.emplace_back(nullptr, 0, INT_SIZE, IdentifierToken(SIZEOF), 0);
+   // globalRefs.emplace_back(nullptr, 0, STRPTR_SIZE, IdentifierToken(COPY), 0);
+    //globalRefs.emplace_back(nullptr, 0, VOID_SIZE, IdentifierToken(CAST), 0);
+    //for (const auto st : tree)
+      //  if (st->getType() == FUNC_DEFINITION)
+        //{
+          //  const auto fns = dynamic_cast<Func*>(st);
+            //globalRefs.emplace_back(nullptr, 0, fns->returns, fns->name, 0);
+        //}
 
-    system((fasmdir.string() + "FASM.exe "+ midput + " " + output).c_str());
+    //compile(tree, stackKB, midput, fasmdir.string(), msvcrt, libd.string());
+    //for (const Statement* s : tree) delete s;
+
+    //system((fasmdir.string() + "FASM.exe "+ midput + " " + output).c_str());
     for (const auto & entry : filesystem::directory_iterator(TEMPFOLDER))
         if(filesystem::file_time_type::clock::now()-entry.last_write_time() > 5min)
             filesystem::remove(entry);

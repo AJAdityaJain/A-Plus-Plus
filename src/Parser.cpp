@@ -1,4 +1,4 @@
-#include "Parser.h"
+/*#include "Parser.h"
 
 Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NOLINT(*-no-recursion)
 
@@ -85,7 +85,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 				}
 				if(stack[i]->getType() == ID && sizeToken != nullptr){
 					auto idt = dynamic_cast<IdentifierToken*>(stack[i]);
-					body->code.push_back(new Assignment(*idt,new Size(sizeToken->value),EQUALS, false));
+					body->code.push_back(new Assignment(*idt,new Size(sizeToken->value),EQUAL, false));
 					params++;
 				}
 			}
@@ -139,7 +139,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 					op,
 					invop
 					),
-				EQUALS, false
+				EQUAL, false
 			);
 		}
 		if (at == MINUS_EQUAL) {
@@ -155,7 +155,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 					op,
 					invop
 					),
-				EQUALS, false
+				EQUAL, false
 			);
 		}
 		if (at == MODULO_EQUAL) {
@@ -170,7 +170,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 					op,
 					vector<Value*>()
 					),
-				EQUALS, false
+				EQUAL, false
 			);
 
 		}
@@ -186,7 +186,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 					op,
 					vector<Value*>()
 					),
-				EQUALS, false
+				EQUAL, false
 			);
 		}
 		if (at == PLUS_EQUAL) {
@@ -201,7 +201,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 					op,
 					vector<Value*>()
 					),
-				EQUALS, false
+				EQUAL, false
 			);
 		}
 
@@ -215,7 +215,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 	/// Variable Assignment
 	if (size >= 4 && st0 == ATR && st1 == ID) {
 		AssignmentType at = dynamic_cast<AssignToken*>(stack[2])->value;
-		if(at == EQUALS)
+		if(at == EQUAL)
 		{
 			return new Assignment(
 			*dynamic_cast<IdentifierToken*>(stack[1]),
@@ -224,7 +224,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 			, true
 			);
 		}
-		aThrowError(ILLEGAL_OPERATION_ONCONST,line);
+		aThrowError(ILLEGAL_OPERATION_ON_CONST,line);
 	}
 
 	//Looooooooooooop
@@ -262,7 +262,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 			body->code.push_back(new Assignment(id,new Int(1),PLUS_EQUAL, false));
 
 			auto lines = vector<Statement*>();
-			lines.push_back(new Assignment(id,Start,EQUALS, false));
+			lines.push_back(new Assignment(id,Start,EQUAL, false));
 			lines.push_back(
 				new WhileStatement(
 					new MultipleOperation(
@@ -313,7 +313,7 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 			body->code.push_back(new Assignment(id,new Int(1),MINUS_EQUAL, false));
 
 			auto lines = vector<Statement*>();
-			lines.push_back(new Assignment(id,Start,EQUALS, false));
+			lines.push_back(new Assignment(id,Start,EQUAL, false));
 			lines.push_back(
 				new WhileStatement(
 					new MultipleOperation(
@@ -544,4 +544,4 @@ vector<Statement*> parse(const vector<Token*>& stack) { // NOLINT(*-no-recursion
 	}
 
 	return statements;
-}
+}*/

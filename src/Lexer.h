@@ -5,163 +5,114 @@
 #include <utility>
 #include <vector>
 #include <map>
+#include <variant>
 
 #include "AError.h"
-#include "Enums.h"
+
+struct AsmSize {
+	uint8_t sz;
+	uint8_t precision;
+};
+
+constexpr AsmSize VOID_SIZE = { 0 ,0 };
+constexpr AsmSize BOOL_SIZE = { 1,0 };
+constexpr AsmSize SHORT_SIZE = { 2,0 };
+constexpr AsmSize INT_SIZE = { 4,0 };
+constexpr AsmSize FLOAT_SIZE = { 4,1 };
+constexpr AsmSize STRPTR_SIZE = { 8,255 };
+constexpr AsmSize LONG_SIZE = { 8,0 };
+constexpr AsmSize DOUBLE_SIZE = { 8,2 };
+
+enum UnaryOperatorType {
+	NONE_UN_OPERATOR,
+	NOT,
+	BITWISE_NOT,
+	POSITIVE,
+	NEGATIVE,
+};
+
+enum MultipleOperatorType {
+	NONE_BI_OPERATOR,
+
+	OR,
+	AND,
+	BITWISE_OR,
+	XOR,
+	BITWISE_AND,
+
+	COMPARISON,
+	NOT_EQUAL,
+
+	GREATER_THAN,
+	SMALLER_THAN,
+	GREATER_THAN_EQUAL,
+	SMALLER_THAN_EQUAL,
+
+	MINUS,
+	PLUS,
+
+	DIVIDE,
+	MULTIPLY,
+	MODULO,
+	EXP,
+};
+
+enum TokenType {
+	NONE,
+	//Needs to be first for bitwise
+	ASSIGN,
+	OPERATOR,
+
+	SIZE_T,
+	BOOL,
+	SHORT,
+	INT,
+	FLOAT,
+	DOUBLE,
+	LONG,
+	STRING,
+
+	ID,
+
+	FUNC,
+	IF,
+	ELSE,
+	WHILE,
+	LOOP,
+	POOL,
+	WITH,
+	RETURN,
+	STOP,
+	SKIP,
+
+	BRACKET_OPEN,
+	BRACKET_CLOSE,
+	PARENTHESIS_OPEN,
+	PARENTHESIS_CLOSE,
+	CURLY_OPEN,
+	CURLY_CLOSE,
+	ATR,
+
+	LINE_END,
+	COMMA,
+	COLON,
+
+
+};
 
 
 struct Token {
-	virtual TokenType getType() {
-		return NONE;
-	}
-	virtual ~Token() = default;
+	TokenType type;
+	unsigned int line = 0;
+	variant<std::monostate,        // no extra data
+		std::string,           // STRING
+		MultipleOperatorType,  // ASSIGN, binary OPERATOR
+		UnaryOperatorType,      // unary OPERATOR
+		bool, int, AsmSize, float, short, double, long, unsigned int
+	> value;
 };
 
-struct AssignToken final : Token {
-	AssignmentType value;
-
-	TokenType getType()override {
-		return ASSIGN;
-	}
-
-	explicit AssignToken(const AssignmentType value) {
-		this->value = value;
-	}
-};
-struct OperatorToken final : Token {
-	MultipleOperatorType biValue;
-	UnaryOperatorType uValue;
-
-	TokenType getType()override {
-		return OPERATOR;
-	}
-
-	explicit OperatorToken(const MultipleOperatorType bi = NONE_BI_OPERATOR,const UnaryOperatorType u = NONE_UN_OPERATOR) {
-		uValue = u;
-		biValue = bi;
-	}
-};
-
-struct LineToken final: Token {
-	unsigned int line;
-
-	TokenType getType()override {
-		return LINE_END;
-	}
-
-	explicit LineToken(const unsigned int line){
-		this->line = line;
-	}
-};
-struct KeyWordToken final: Token {
-	TokenType value;
-
-	TokenType getType()override {
-		return value;
-	}
-
-	explicit KeyWordToken(const TokenType value){
-		this->value = value;
-	}
-};
-struct StringToken final: Token {
-	string value;
-
-	TokenType getType()override {
-		return STRING;
-	}
-	explicit StringToken(string value){
-		this->value = std::move(value);
-	}
-};
-struct BooleanToken final : Token {
-	bool value;
-
-	TokenType getType()override {
-		return BOOL;
-	}
-
-	explicit BooleanToken(const bool value){
-		this->value = value;
-	}
-};
-struct IntToken final: Token {
-	int value;
-
-	TokenType getType()override {
-		return INT;
-	}
-
-	explicit IntToken(const int value){
-		this->value = value;
-	}
-};
-struct FloatToken final: Token {
-	float value;
-
-	TokenType getType()override {
-		return FLOAT;
-	}
-
-	explicit FloatToken(const float value){
-		this->value = value;
-	}
-};
-struct DoubleToken final: Token {
-	double value;
-
-	TokenType getType()override {
-		return DOUBLE;
-	}
-
-	explicit DoubleToken(const double value){
-		this->value = value;
-	}
-};
-struct ShortToken final: Token {
-	short value;
-
-	TokenType getType()override {
-		return SHORT;
-	}
-
-	explicit ShortToken(const short value){
-		this->value = value;
-	}
-};
-struct LongToken final: Token {
-	long value;
-
-	TokenType getType()override {
-		return LONG;
-	}
-
-	explicit LongToken(const long value){
-		this->value = value;
-	}
-};
-struct IdentifierToken final: Token {
-	unsigned int value;
-
-	TokenType getType()override {
-		return ID;
-	}
-
-	explicit IdentifierToken(const unsigned int value=-1){
-		this->value = value;
-	}
-};
-struct SizeToken final: Token {
-	AsmSize value{};
-
-	TokenType getType()override {
-		return SIZE_T;
-	}
-
-	explicit SizeToken(const AsmSize value){
-		this->value = value;
-	}
-};
-
-void tokenize(const vector<string>& lines, vector<Token*>& tokens, map<string, unsigned int>& symbols);
-static TokenType isNumeric(const std::string& str);
+void tokenize(const std::vector<std::string>& lines,
+			  std::vector<Token>& tokens,
+			  std::map<std::string, unsigned int>& symbols);
+static TokenType literal_type(const std::string& str);

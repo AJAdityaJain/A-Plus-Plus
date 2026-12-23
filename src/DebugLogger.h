@@ -3,23 +3,9 @@
 //
 
 #pragma once
-#include "FATMaker.h"
 
-inline const char* getAssign(const AssignmentType type)
-{
-    switch (type)
-    {
-    case EQUALS:return "=";
-    case PLUS_EQUAL:return "+=";
-    case MINUS_EQUAL:return "-=";
-    case MULTIPLY_EQUAL:return "*=";
-    case DIVIDE_EQUAL:return "/=";
-    case MODULO_EQUAL:return "%=";
-    case BITWISE_OR_EQUAL:return "|=";
-    case BITWISE_AND_EQUAL:return "&=";
-    default:return "?";
-    }
-}
+#include "Parser.h"
+
 
 inline const char* getOperator(const UnaryOperatorType type)
 {
@@ -57,30 +43,26 @@ inline const char* getOperator(const MultipleOperatorType type)
     }
 }
 
-inline void printToken(Token* token)
+inline void printToken(Token token)
 {
-    if(token == nullptr)
-    {
-        cout << "null";return;
-    }
 
-    switch (token->getType())
+    switch (token.type)
     {
-    case BOOL:cout << "{ BOOL : " << dynamic_cast<BooleanToken*>(token)->value << "b }" << endl;          break;
-    case INT:cout << "{ INT : " << dynamic_cast<IntToken*>(token)->value << " }" << endl;           break;
-    case SHORT:cout << "{ SHORT : " << dynamic_cast<ShortToken*>(token)->value << ":shrt }" << endl;break;
-    case LONG:cout << "{ LONG : " << dynamic_cast<LongToken*>(token)->value << ":long }" << endl;   break;
-    case FLOAT:cout << "{ FLOAT : " << dynamic_cast<FloatToken*>(token)->value << ":f }" << endl;   break;
-    case DOUBLE:cout << "{ DOUBLE : " << dynamic_cast<DoubleToken*>(token)->value << ":d }" << endl;break;
-    case STRING:cout << "{ STRING : `" << dynamic_cast<StringToken*>(token)->value << "` }" << endl;break;
-    case ID:cout << "{ ID : v" << dynamic_cast<IdentifierToken*>(token)->value << " }" << endl;     break;
+    case BOOL:cout << "{ BOOL : " << get<bool>(token.value) << "b }" << endl;          break;
+    case INT:cout << "{ INT : " << get<int>(token.value) << " }" << endl;           break;
+    case SHORT:cout << "{ SHORT : " << get<short>(token.value) << ":shrt }" << endl;break;
+    case LONG:cout << "{ LONG : " << get<long>(token.value) << ":long }" << endl;   break;
+    case FLOAT:cout << "{ FLOAT : " << get<float>(token.value) << ":f }" << endl;   break;
+    case DOUBLE:cout << "{ DOUBLE : " << get<double>(token.value) << ":d }" << endl;break;
+    case STRING:cout << "{ STRING : `" << get<string>(token.value) << "` }" << endl;break;
+    case ID:cout << "{ ID : v" << get<unsigned int>(token.value) << " }" << endl;     break;
     case FUNC:cout << "{ FUNC }" << endl;                                                           break;
     case IF:cout << "{ IF }" << endl;                                                               break;
     case ELSE:cout << "{ ELSE }" << endl;                                                           break;
     case WHILE:cout << "{ WHILE }" << endl;                                                         break;
     case RETURN:cout << "{ RETURN }" << endl;                                                       break;
-    case STOP:cout << "{ STOP }" << endl;                                                       break;
-    case SKIP:cout << "{ SKIP }" << endl;                                                       break;
+    case STOP:cout << "{ STOP }" << endl;                                                           break;
+    case SKIP:cout << "{ SKIP }" << endl;                                                           break;
     case BRACKET_OPEN:cout << "{ [ }" << endl;                                                      break;
     case BRACKET_CLOSE:cout << "{ ] }" << endl;                                                     break;
     case PARENTHESIS_OPEN:cout << "{ ( }" << endl;                                                  break;
@@ -90,15 +72,17 @@ inline void printToken(Token* token)
     case LINE_END:cout << "{ ; }" << endl;                                                          break;
     case COMMA:cout << "{ , }" << endl;                                                             break;
     case COLON:cout << "{ : }" << endl;                                                             break;
-    case ASSIGN:cout << "{ " << getAssign(dynamic_cast<AssignToken*>(token)->value) << " }" << endl;break;
-    case OPERATOR:cout << "{ " << getOperator(dynamic_cast<OperatorToken*>(token)->biValue) << " " << getOperator(dynamic_cast<OperatorToken*>(token)->uValue) << " }" << endl;break;
-    default:cout << "{ NULL }" << endl;                                                              break;
+    case ASSIGN:cout << "{ " << getOperator(get<MultipleOperatorType>(token.value)) << "= }" << endl;break;
+    case OPERATOR:cout << "{ " << getOperator(get<MultipleOperatorType>(token.value)) << " }" << endl;break;
+    case ATR:cout << "@"<<endl;break;
+    case SIZE_T:cout << get<AsmSize>(token.value).sz << endl;                                    break;
+    default:cout << token.type << endl;                                                             break;
     }
 
 }
 
-inline void printTokens(const vector<Token*>& tokens)
+inline void printTokens(const vector<Token>& tokens)
 {
-    for (const auto t: tokens)
+    for (const auto& t: tokens)
         printToken(t);
 }
