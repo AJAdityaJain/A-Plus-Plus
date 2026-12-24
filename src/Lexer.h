@@ -7,7 +7,8 @@
 #include <map>
 #include <variant>
 
-#include "AError.h"
+#include <iostream>
+using namespace std;
 
 struct AsmSize {
 	uint8_t sz;

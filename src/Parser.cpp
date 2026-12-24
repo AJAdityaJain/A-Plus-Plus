@@ -3,7 +3,7 @@
 ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
 	const size_t size = tokens.size()-start -end;
 
-	if (size == 0)aThrowError(ILLEGAL_EXPRESSION, -1);
+	if (size == 0)throw runtime_error("Illegal expression found");
 	const Token& t0 = tokens[start + 0];
 
 	if (size == 1) {
@@ -17,7 +17,7 @@ ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
 			case BOOL:return make_unique<LiteralExpr>(get<bool>(t0.value));
 			case STRING:return make_unique<LiteralExpr>(get<string>(t0.value));
 			case SIZE_T:return make_unique<SizeExpr>(get<AsmSize>(t0.value));
-			default:aThrowError(ILLEGAL_EXPRESSION,l);
+			default: throw runtime_error("Illegal expression found on line " + to_string(l));
 		}
 	}
 	const Token& t1 = tokens[start+1];
@@ -36,7 +36,7 @@ ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
             const Token& t = tokens[ti];
             checkDepth(t.type,depth);
             if (t.type ==  OPERATOR) {
-                if (i != 0 && depth == 0) {
+                if (i != start && depth == 0 && tokens[i-1].type != OPERATOR) {
                     MultipleOperatorType tt = get<MultipleOperatorType>(t.value);
                     if (tt == MINUS) tt = PLUS;
                     if (tt == DIVIDE) tt = MULTIPLY;
@@ -54,14 +54,14 @@ ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
                 const Token& t = tokens[ti];
                 checkDepth(t.type, depth);
                 if (i != start && depth == 0) {
-                    if (t.type == OPERATOR)
+                    if (t.type == OPERATOR && tokens[i-1].type != OPERATOR)
                     {
                         MultipleOperatorType mop = get<MultipleOperatorType>(t.value);
                         if (mop == op) {
                             tokenIdx.push_back(i);
                         }
                         else if (mop == _op) {
-                            tokenIdx.push_back(-i);
+                            tokenIdx.push_back(-static_cast<int>(i));
                         }
                     }
                 }
@@ -74,13 +74,13 @@ ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
             vector<ExprPtr> _operands;
 
 
-            for (size_t j = start; j < start + size-1; j++)
+            for (size_t j = 0; j + 1 < tokenIdx.size(); j++)
             {
-                if (tokenIdx[j] > 0 || j == start) {
-                    operands.push_back(evalExpr(tokens,(tokenIdx[j] + 1), abs(tokenIdx[j + 1])));
+                if (j == 0 || tokenIdx[j] > 0) {
+                    operands.push_back(evalExpr(tokens,(tokenIdx[j] + 1), tokens.size() - abs(tokenIdx[j + 1])));
                 }
                 else {
-                    _operands.push_back(evalExpr(tokens,(abs(tokenIdx[j]) + 1), abs(tokenIdx[j + 1])));
+                    _operands.push_back(evalExpr(tokens,(abs(tokenIdx[j]) + 1), tokens.size() - abs(tokenIdx[j + 1])));
                 }
             }
 
@@ -89,7 +89,7 @@ ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
     }
 
     //# Unary Operation
-    if (size >= 2 && t0.type == OPERATOR) {
+    if (t0.type == OPERATOR) {
         UnaryOperatorType uop = get<UnaryOperatorType>(t0.value);
         if (uop == POSITIVE) {
             return evalExpr(tokens,start+1,end);
@@ -101,33 +101,33 @@ ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
 	if (t0.type == ID && t1.type == PARENTHESIS_OPEN && t_1.type == PARENTHESIS_CLOSE) {
 		auto args = vector<ExprPtr>();
 
-		if (size > 3) {
-			int depth = 0;
-            size_t p = 2;
+        if (size > 3) {
+            int depth = 0;
+            size_t p = start + 2;
             size_t i = start + 2;
-			for (; i < start + size -1; i++) {
-				const Token& t = tokens[start + i];
-				checkDepth(t.type,depth);
-				if (depth == 0 && t.type == COMMA) {
-					args.push_back(evalExpr(tokens, start + p, start + i));
-					p = i + 1;
-				}
-			}
-			args.push_back(evalExpr(tokens, start + p, start + i));
-		}
-		return make_unique<CallExpr>(get<unsigned int>(t0.value), std::move(args));
-	}
+            for (; i < start + size -1; i++) {
+                const Token& t = tokens[i];
+                checkDepth(t.type,depth);
+                if (depth == 0 && t.type == COMMA) {
+                    args.push_back(evalExpr(tokens, p, tokens.size() - i));
+                    p = i + 1;
+                }
+            }
+            args.push_back(evalExpr(tokens, p, tokens.size() - i));
+        }
+        return make_unique<CallExpr>(get<unsigned int>(t0.value), std::move(args));
+    }
 
 
-    //# TEMPORARY DOES NOT WORK <expr>[<expr>]
+    //# <expr>[<expr>]
     if (t_1.type == BRACKET_CLOSE) {
         int depth = 0;
-        for (size_t i = start + size - 1; i >= start; i--)
+        for (size_t i = start + size - 1; i > start; i--)
         {
             const TokenType t = tokens[i].type;
             checkDepth(t, depth);
             if (depth == 0) {
-                return make_unique<AccessorExpr>(evalExpr(tokens,start, i), evalExpr(tokens, i+1, end-1));
+                return make_unique<AccessorExpr>(evalExpr(tokens,start, tokens.size() - i), evalExpr(tokens, i+1, end+1));
             }
         }
     }
@@ -138,23 +138,22 @@ ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
         for (size_t i = start+1; i < start + size - 1; i++) {
             checkDepth(tokens[i].type,depth);
             if(depth < 0) {
-                aThrowError(MISMATCHED_BRACKET, t0.line);
             }
         }
         if (depth == 0)
             return evalExpr(tokens, start +1, end +1);
 
         aThrowError(MISMATCHED_BRACKET, t0.line);
+        throw runtime_error("Mismatched bracket/brace/parenthesis on line " + to_string(t0.line));
     }
 
-    aThrowError(UNKNOWN_STATEMENT, t0.line);
-	return nullptr;
+    throw runtime_error("Mismatched bracket/brace/parenthesis on line " + to_string(t0.line));
 }
 
 StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end) {// NOLINT(*-no-recursion)
 
 	const size_t size = tokens.size()-start -end;
-	if (size == 0)aThrowError(ILLEGAL_EXPRESSION, -1);
+	if (size == 0)throw runtime_error("Illegal statement found");
 	const Token& t0 = tokens[start + 0];
 
 	if (size == 1) {
@@ -177,7 +176,7 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
 	}
 
 	//# {[<stmt>]};
-	if (size >= 2 && t0.type == CURLY_OPEN && t_1.type == CURLY_CLOSE) {
+	if ( t0.type == CURLY_OPEN && t_1.type == CURLY_CLOSE) {
 		std::vector<StmtPtr> stmts = evalStatements(tokens,start +1,end +1);
 		auto block = std::make_unique<Block>(t0.line);
 		block->body = std::move(stmts);
@@ -200,8 +199,8 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
                 if(i != start + 2) {
                     if (t.type == COLON) {
                         returns = get<AsmSize>(tokens[i + 1].value);
+                        i += 2;
                     }
-                    i += 2;
                     break;
                 }
             }
@@ -211,17 +210,17 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
                     paramSize = get<AsmSize>(t.value);
 				}
 				if(t.type == ID){
-                    if(paramSize.sz == 0) aThrowError(UNKNOWN_VALUE, t.line);
+                    if(paramSize.sz == 0) throw runtime_error("Expected type before parameter name on line " + to_string(t.line));
                     body->body.push_back(make_unique<AssignStmt>(get<unsigned int>(t.value),make_unique<SizeExpr>(paramSize),false, t.line));
 					params++;
 				}
 			}
             else {
-                aThrowError(MISMATCHED_BRACKET,t1.line);
+                throw runtime_error("Mismatched bracket/brace/parenthesis on line " + to_string(t1.line));
             }
-			checkDepth(t.type,depth);
-		}
-        body->body.push_back(evalStatement(tokens, start + i, end));
+            checkDepth(t.type,depth);
+        }
+        body->body.push_back(evalStatement(tokens, i, end));
         return make_unique<FuncStmt>(get<unsigned int>(t1.value), std::move(body),returns, params,t0.line);
 	}
 
@@ -302,19 +301,19 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
                 t0.line
             );
         }
-	}
+    }
 
     //# @<id> = <expr>;
-	if (size >= 4 && t0.type == ATR && t1.type == ID) {
+    if (size >= 4 && t0.type == ATR && t1.type == ID && tokens[start+2].type == ASSIGN) {
         return make_unique<AssignStmt>(get<unsigned int>(t1.value),evalExpr(tokens,start + 3,end),true,t0.line);
-	}
+    }
 
-	//# loop <expr>:/=/<expr>/:<expr>/ with <id> <stmt>;
-	if( t0.type == LOOP)
+    //# loop <expr>:/=/<expr>/:<expr>/ with <id> <stmt>;
+    if( t0.type == LOOP)
     {
         std::size_t colon1 = 0, colon2 = 0, with = 0;   // 0 = not found
 
-		int depth = 0;
+        int depth = 0;
         for (std::size_t i = start + 1; i < start + size; ++i) {
 
             TokenType t = tokens[i].type;
@@ -333,7 +332,8 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
 
         }
 
-        if (!colon1 || !with ||  tokens[with + 1].type != ID)
+
+        if (!colon1 || !with || with + 2 >= start + size || tokens[with + 1].type != ID)
             throw std::runtime_error("expected: loop a:[=]b[:step] with name statement, line " +
                                      std::to_string(t0.line));
 
@@ -341,17 +341,17 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
         std::size_t toStart = colon1 + (inclusive ? 2 : 1);
         std::size_t toEnd = colon2 ? colon2 : with;
 
-        ExprPtr from = evalExpr(tokens, start + 1, colon1);
-        ExprPtr to = evalExpr(tokens, toStart, toEnd);
+        ExprPtr from = evalExpr(tokens, start + 1, tokens.size() - colon1);
+        ExprPtr to = evalExpr(tokens, toStart, tokens.size() - toEnd);
         ExprPtr step;
-        if (colon2) step = evalExpr(tokens, colon2 + 1, with);
+        if (colon2) step = evalExpr(tokens, colon2 + 1, tokens.size() - with);
 
         unsigned int iter = get<unsigned int>(tokens[with + 1].value);
         BlockPtr loopBlock = make_unique<Block>(t0.line);
 
         loopBlock->body.push_back(make_unique<AssignStmt>(
                 iter, std::move(from), false, t0.line
-                ));
+        ));
 
         StmtPtr body = evalStatement(tokens, with + 2, end);
         BlockPtr bodyBlock;
@@ -384,40 +384,40 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
 
 
     //# while <expr> {[<stmt>]};
-	if (t0.type == WHILE) {
-		ExprPtr con;
-		BlockPtr while_b;
-		for (size_t i = 1+start; i < start + size; i++)
-		{
-			if(tokens[i].type == CURLY_OPEN)
-			{
-                con = evalExpr(tokens,start + 1, i);
+    if (t0.type == WHILE) {
+        ExprPtr con;
+        BlockPtr while_b;
+        for (size_t i = 1+start; i < start + size; i++)
+        {
+            if(tokens[i].type == CURLY_OPEN)
+            {
+                con = evalExpr(tokens,start + 1, tokens.size() - i);
                 while_b.reset(dynamic_cast<Block*>(evalStatement(tokens, i, end).release() ));
-				break;
-			}
-		}
+                break;
+            }
+        }
 
-		if(con != nullptr && while_b != nullptr)
+        if(con != nullptr && while_b != nullptr)
             return make_unique<WhileStmt>(std::move(con), std::move(while_b), t0.line);
 
         throw runtime_error("expected: while <expr> {<stmt>}, line " + std::to_string(t0.line));
-	}
+    }
 
     //# if <expr> : <stmt> /else <stmt>/;
     //# if <expr> {[<stmt>]} /else <stmt>/;
-	if (t0.type == IF) {
-		ExprPtr condition;
-		StmtPtr if_b;
+    if (t0.type == IF) {
+        ExprPtr condition;
+        StmtPtr if_b;
         StmtPtr else_b;
 
         size_t condition_end = -1;
         size_t if_start = -1;
         size_t else_start = -1;
         int depth = 0;
-		for (size_t i = start+1; i < start + size; i++)
-		{
+        for (size_t i = start+1; i < start + size; i++)
+        {
             const Token& ti = tokens[i];
-			if(if_start == -1 && depth == 0 ){
+            if(if_start == -1 && depth == 0 ){
                 if(tokens[i].type == CURLY_OPEN){
                     if_start = i;
                     condition_end = i;
@@ -434,64 +434,68 @@ StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end
 			}
             checkDepth(ti.type,depth);
 		}
-        condition = evalExpr(tokens,start+1, condition_end);
-		if(else_start == -1)
+        if (if_start == -1) throw runtime_error("expected: if <expr> : <stmt> /else <stmt>/, line " + std::to_string(t0.line));
+        condition = evalExpr(tokens,start+1, tokens.size() - condition_end);
+        if(else_start == -1)
             if_b = evalStatement(tokens, if_start, end);
-		else
-		{
-            if_b = evalStatement(tokens, if_start, else_start - 1);
+        else
+        {
+            if_b = evalStatement(tokens, if_start, tokens.size() - (else_start - 1));
             else_b = evalStatement(tokens, else_start, end);
-		}
-		if(condition != nullptr)
+        }
+        if(condition != nullptr)
 			return make_unique<IfStmt>(std::move(condition), std::move(if_b), std::move(else_b), t0.line);
-        aThrowError(UNKNOWN_STATEMENT, t0.line);
+
+        throw runtime_error("expected: if <expr> : <stmt> /else <stmt>/, line " + std::to_string(t0.line));
 	}
 
 
 
-	return nullptr;
+    return make_unique<ExprStmt>(evalExpr(tokens,start,end), t0.line);
 }
 
-//Ultra old code refactored but might be complete BS
-vector<StmtPtr> evalStatements(const std::vector<Token>& tokens){// NOLINT(*-no-recursion)
-	auto statements = vector<StmtPtr>();
+vector<StmtPtr> evalStatements(const std::vector<Token>& tokens, size_t start, size_t end){// NOLINT(*-no-recursion)
+    auto statements = vector<StmtPtr>();
+    auto subStack = vector<Token>();
 
-	auto subStack = vector<Token>();
+    int depth = 0;
+    bool shouldParse = false;
+    const size_t stop = tokens.size() - end;
 
-	int depth = 0;
-	bool shouldParse = false;
-	int i =0;
+    for (size_t i = start; i < stop; i++) {
+        const Token& token = tokens[i];
+        const TokenType ti = token.type;
 
-	for (const auto& token : tokens) {
-		const TokenType ti = token.type;
+        checkDepth(ti, depth);
 
-		checkDepth(ti, depth);
+        if (ti == LINE_END && depth == 0)
+        {
+            shouldParse = true;
+        }
+        else
+        {
+            subStack.push_back(token);
+            if (ti == CURLY_CLOSE && depth == 0){
+                shouldParse = true;
+            }
+        }
+        if (shouldParse && !subStack.empty()) {
+            size_t next = i + 1;
+            while (next < stop && tokens[next].type == LINE_END) next++;
+            if (subStack.back().type == ELSE ||
+                (subStack[0].type == IF && next < stop && tokens[next].type == ELSE))
+                shouldParse = false;
+        }
+        if (shouldParse) {
+            shouldParse = false;
+            if (!subStack.empty()) {
+                statements.push_back(evalStatement(subStack,0,0));
+            }
+            subStack.clear();
+        }
+    }
 
-		if (ti == LINE_END && depth == 0)
-		{
-			shouldParse = true;
-		}
-		else
-		{
-			subStack.push_back(token);
-			if (ti == CURLY_CLOSE && depth == 0){
-				shouldParse = true;
-			}
-		}
-        // I tjink this code is usells?
-		if(!subStack.empty() )
-			if( subStack[0].type == IF && i+1<tokens.size())
-				if(tokens[i+1].type == ELSE)
-					shouldParse = false;
-		if (shouldParse) {
-			shouldParse = false;
-			if (!subStack.empty()) {
-				statements.push_back(evalStatement(subStack,0,0));
-			}
-			subStack.clear();
-		}
-		i++;
-	}
+    if (!subStack.empty()) statements.push_back(evalStatement(subStack,0,0));
 
-	return statements;
+    return statements;
 }

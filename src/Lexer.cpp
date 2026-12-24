@@ -109,7 +109,7 @@ void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, un
 							}
 							else if(tokenun != NONE_UN_OPERATOR) {
 								if (tokenun == NOT) replace =  {OPERATOR, lineIdx,NOT_EQUAL};
-								else aThrowError(UNKNOWN_OPERATION,lineIdx);
+								else throw runtime_error("Illegal character found on line " + std::to_string(lineIdx));
 							}
 							if(replace.type != NONE)
 							{
@@ -136,7 +136,7 @@ void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, un
 						else if(line[i] == '\'')tempString.pop_back(),tempString += '\'';
 						else if(line[i] == '"') tempString.pop_back(),tempString += '"';
 						else if(line[i] == '`') tempString.pop_back(),tempString += '`';
-						else aThrowError(UNKNOWN_ESCAPE_SEQUENCE,lineIdx);
+						else throw runtime_error("Illegal character found on line " + std::to_string(lineIdx));
 					}
 					break;
 				}
@@ -187,7 +187,7 @@ void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, un
 							{
 								for (const char subc : sub)
 									if (!is_alphanum_underscore(subc))
-										aThrowError(ILLEGAL_CHARACTER,lineIdx);
+										throw runtime_error("Illegal character found on line " + std::to_string(lineIdx));
 
 								if (symbols.contains(sub))
 									tokens.push_back({t,lineIdx, symbols[sub]  });
@@ -203,7 +203,7 @@ void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, un
 						case LONG:tokens.push_back({ t,lineIdx,stoll(sub)  });					break;
 						case FLOAT:tokens.push_back({ t,lineIdx,stof(sub)  });					break;
 						case DOUBLE:tokens.push_back({t,lineIdx, stod(sub)  });				break;
-						default:aThrowError(ILLEGAL_CHARACTER,lineIdx);										break;
+						default:throw runtime_error("Illegal character found on line " + std::to_string(lineIdx)); 
 						}
 					}
 					tempString = "";

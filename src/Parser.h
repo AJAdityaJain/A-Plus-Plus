@@ -151,7 +151,7 @@ std::vector<ExprPtr> exprs(T&&... items) {
 //       --------- Parser --------
 ExprPtr evalExpr(const std::vector<Token>& tokens, size_t start, size_t end);
 StmtPtr evalStatement(const std::vector<Token>& tokens, size_t start, size_t end);
-vector<StmtPtr> evalStatements(const std::vector<Token>& tokens);
+vector<StmtPtr> evalStatements(const std::vector<Token>& tokens, size_t start, size_t end);
 
 inline void checkDepth(TokenType tt, int& depth) {
     if (tt == BRACKET_OPEN || tt == CURLY_OPEN || tt == PARENTHESIS_OPEN) ++depth;

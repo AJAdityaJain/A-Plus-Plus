@@ -5,6 +5,7 @@
 #pragma once
 #include "Compiler.h"
 #include "WFile.h"
+#include <fstream>
 
 inline int stackKB = 256;
 inline auto files = vector<string>();

@@ -68,7 +68,7 @@ void pipeline()
     if(output.empty())
         output = replaceFileExtension(files[0]);
 
-    //vector<Statement*> tree;
+    vector<StmtPtr> tree = vector<StmtPtr>();
     for (const auto& file : files)
     {
         vector<string> programString;
@@ -87,8 +87,8 @@ void pipeline()
         programString.shrink_to_fit();
 
 
-        //const vector<Statement*> new_tree = parse(tokens);
-        //tree.insert(tree.end(), new_tree.begin(), new_tree.end());
+        vector<StmtPtr> new_tree = evalStatements(tokens,0,0);
+        tree.insert(tree.end(), std::make_move_iterator(new_tree.begin()), std::make_move_iterator(new_tree.end()));
 
         tokens.clear();
         tokens.shrink_to_fit();

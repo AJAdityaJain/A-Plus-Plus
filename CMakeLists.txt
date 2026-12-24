@@ -22,11 +22,8 @@ add_executable (appx
         src/Enums.h
         src/Compiler.cpp
         src/Compiler.h
-        src/AError.h
-        src/AError.cpp
         src/WFile.h
         src/WFile.cpp
-        src/DebugLogger.h
         src/Linker.h
         src/Linker.cpp
         src/AstContextGen.h
