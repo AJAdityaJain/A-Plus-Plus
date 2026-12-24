@@ -87,12 +87,16 @@ void pipeline()
         programString.shrink_to_fit();
 
 
-        vector<StmtPtr> new_tree = evalStatements(tokens,0,0);
+        vector<StmtPtr> new_tree = evalStatements(tokens,0,tokens.size());
         tree.insert(tree.end(), std::make_move_iterator(new_tree.begin()), std::make_move_iterator(new_tree.end()));
 
         tokens.clear();
         tokens.shrink_to_fit();
     }
+    for(size_t i =0; i  < tree.size();i ++){
+        cout << tree[i]->to_string() << endl;
+    }
+
 //    globalRefs.emplace_back(nullptr, 0, INT_SIZE, IdentifierToken(LEN), 0);
  //   globalRefs.emplace_back(nullptr, 0, INT_SIZE, IdentifierToken(SIZEOF), 0);
    // globalRefs.emplace_back(nullptr, 0, STRPTR_SIZE, IdentifierToken(COPY), 0);
