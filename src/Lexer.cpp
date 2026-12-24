@@ -144,7 +144,7 @@ void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, un
 					inwhat = 0;
 					strStart = ' ';
 					tokens.push_back({ STRING,lineIdx,
-						tempString.substr(1,tempString.length()-2)
+						std::move(tempString.substr(1,tempString.length()-2))
 						});
 					tempString = "";
 				}
@@ -156,12 +156,11 @@ void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, un
 					string sub = tempString.substr(0, tempString.size() - 1);
 					i--;
 
-					if (sub == "func")			tokens.push_back({FUNC,lineIdx });
+					if (sub == "fn")			tokens.push_back({FUNC,lineIdx });
 					else if (sub == "if")		tokens.push_back({ IF,lineIdx  });
 					else if (sub == "else")		tokens.push_back({ ELSE,lineIdx  });
 					else if (sub == "while")	tokens.push_back({ WHILE,lineIdx  });
 					else if (sub == "loop")		tokens.push_back({ LOOP,lineIdx  });
-					else if (sub == "pool")		tokens.push_back({ POOL,lineIdx  });
 					else if (sub == "with")		tokens.push_back({ WITH,lineIdx  });
 					else if (sub == "return")	tokens.push_back({ RETURN,lineIdx  });
 					else if (sub == "stop")		tokens.push_back({ STOP,lineIdx  });
@@ -201,7 +200,7 @@ void tokenize(const vector<string>& lines, vector<Token>& tokens, map<string, un
 							}
 						case INT:tokens.push_back({t,lineIdx, stoi(sub)  });					break;
 						case SHORT:tokens.push_back({t,lineIdx,(stoi(sub))  });				break;
-						case LONG:tokens.push_back({ t,lineIdx,stol(sub)  });					break;
+						case LONG:tokens.push_back({ t,lineIdx,stoll(sub)  });					break;
 						case FLOAT:tokens.push_back({ t,lineIdx,stof(sub)  });					break;
 						case DOUBLE:tokens.push_back({t,lineIdx, stod(sub)  });				break;
 						default:aThrowError(ILLEGAL_CHARACTER,lineIdx);										break;

@@ -24,7 +24,7 @@ constexpr AsmSize LONG_SIZE = { 8,0 };
 constexpr AsmSize DOUBLE_SIZE = { 8,2 };
 
 enum UnaryOperatorType {
-	NONE_UN_OPERATOR,
+	NONE_UN_OPERATOR = 32,
 	NOT,
 	BITWISE_NOT,
 	POSITIVE,
@@ -79,7 +79,6 @@ enum TokenType {
 	ELSE,
 	WHILE,
 	LOOP,
-	POOL,
 	WITH,
 	RETURN,
 	STOP,
@@ -108,7 +107,7 @@ struct Token {
 		std::string,           // STRING
 		MultipleOperatorType,  // ASSIGN, binary OPERATOR
 		UnaryOperatorType,      // unary OPERATOR
-		bool, int, AsmSize, float, short, double, long, unsigned int
+		bool, int, AsmSize, float, short, double, long long, unsigned int
 	> value;
 };
 

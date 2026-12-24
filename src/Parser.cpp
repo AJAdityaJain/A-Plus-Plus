@@ -1,105 +1,231 @@
-/*#include "Parser.h"
+#include "Parser.h"
 
-Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NOLINT(*-no-recursion)
+ExprPtr evalExpr(const std::vector<Token> &tokens, size_t start, size_t end) {
+	const size_t size = tokens.size()-start -end;
 
-	const size_t size = stack.size();
-	bool mismatched = false;
-
-	if (size == 0)aThrowError(ILLEGAL_EXPRESSION, line);
-
-	const TokenType st0 = stack[0]->getType();
-	const TokenType stb = stack.back()->getType();
+	if (size == 0)aThrowError(ILLEGAL_EXPRESSION, -1);
+	const Token& t0 = tokens[start + 0];
 
 	if (size == 1) {
-		switch (st0) {
-		case RETURN:return new Interupt(RETURN);
-		case STOP:return new Interupt(STOP);
-		case SKIP:return new Interupt(SKIP);
-		case ID:return new Reference(dynamic_cast<IdentifierToken*>(stack[0])->value);
-		case SHORT:return new Short(dynamic_cast<ShortToken*>(stack[0])->value);
-		case LONG:return new Long(dynamic_cast<LongToken*>(stack[0])->value);
-		case INT:return new Int(dynamic_cast<IntToken*>(stack[0])->value);
-		case FLOAT:	return new Float(dynamic_cast<FloatToken*>(stack[0])->value);
-		case DOUBLE:return new Double(dynamic_cast<DoubleToken*>(stack[0])->value);
-		case BOOL:return new Boolean(dynamic_cast<BooleanToken*>(stack[0])->value);
-		case STRING:return new String(dynamic_cast<StringToken*>(stack[0])->value);
-		case SIZE_T:return new Size(dynamic_cast<SizeToken*>(stack[0])->value);
-		default:aThrowError(ILLEGAL_EXPRESSION,line);
+		const unsigned int l = t0.line;
+		switch (t0.type) {
+			case ID: return make_unique<ReferenceExpr>(get<unsigned int>(t0.value));
+			case SHORT: return make_unique<LiteralExpr>(get<short>(t0.value));
+			case INT: return make_unique<LiteralExpr>(get<int>(t0.value));
+			case FLOAT: return make_unique<LiteralExpr>(get<float>(t0.value));
+			case DOUBLE:return make_unique<LiteralExpr>(get<double>(t0.value));
+			case BOOL:return make_unique<LiteralExpr>(get<bool>(t0.value));
+			case STRING:return make_unique<LiteralExpr>(get<string>(t0.value));
+			case SIZE_T:return make_unique<SizeExpr>(get<AsmSize>(t0.value));
+			default:aThrowError(ILLEGAL_EXPRESSION,l);
 		}
-
 	}
+	const Token& t1 = tokens[start+1];
+	const Token& t_1 = tokens[start + size-1];
 
-	const TokenType st1 = stack[1]->getType();
+    ///Binary Operation
+    if (size >= 3) {
+        size_t i = start;
+        int depth = 0;
+        vector<int> tokenIdx;
+        tokenIdx.push_back(start-1);
+        auto op = static_cast<MultipleOperatorType>(32);
+        auto _op = NONE_BI_OPERATOR;
 
-	///Return with Val;
-	if(st0 == RETURN){
-		return new Interupt(RETURN,dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 1, stack.end()),line)));
-	}
+        for (size_t ti = start; ti < start + size; ti ++){
+            const Token& t = tokens[ti];
+            checkDepth(t.type,depth);
+            if (t.type ==  OPERATOR) {
+                if (i != 0 && depth == 0) {
+                    MultipleOperatorType tt = get<MultipleOperatorType>(t.value);
+                    if (tt == MINUS) tt = PLUS;
+                    if (tt == DIVIDE) tt = MULTIPLY;
+                    if ( tt < op) op = tt;
+                }
+            }
+            i++;
+        }
+        if(op != static_cast<MultipleOperatorType>(32)){
 
-	///Scope Definition
-	if (size >= 2 && st0 == CURLY_OPEN && stb == CURLY_CLOSE) {
-		auto* block = new CodeBlock(parse(vector(stack.begin() + 1, stack.end() - 1)));
-		return block;
-	}
-	///Func Call
-	if (st0 == ID && st1 == PARENTHESIS_OPEN && stb == PARENTHESIS_CLOSE) {
-		auto params = vector<Value*>();
-		if (stack.size() > 3) {
+            if (op == PLUS) _op = MINUS;
+            if (op == MULTIPLY) _op = DIVIDE;
+            i = start;
+            for (size_t ti = start; ti < start + size; ti ++){
+                const Token& t = tokens[ti];
+                checkDepth(t.type, depth);
+                if (i != start && depth == 0) {
+                    if (t.type == OPERATOR)
+                    {
+                        MultipleOperatorType mop = get<MultipleOperatorType>(t.value);
+                        if (mop == op) {
+                            tokenIdx.push_back(i);
+                        }
+                        else if (mop == _op) {
+                            tokenIdx.push_back(-i);
+                        }
+                    }
+                }
+                i++;
+            }
+
+            tokenIdx.push_back(i);
+
+            vector<ExprPtr> operands;
+            vector<ExprPtr> _operands;
+
+
+            for (size_t j = start; j < start + size-1; j++)
+            {
+                if (tokenIdx[j] > 0 || j == start) {
+                    operands.push_back(evalExpr(tokens,(tokenIdx[j] + 1), abs(tokenIdx[j + 1])));
+                }
+                else {
+                    _operands.push_back(evalExpr(tokens,(abs(tokenIdx[j]) + 1), abs(tokenIdx[j + 1])));
+                }
+            }
+
+            return make_unique<MultiExpr>(op, std::move(operands), std::move(_operands));
+        }
+    }
+
+    //# Unary Operation
+    if (size >= 2 && t0.type == OPERATOR) {
+        UnaryOperatorType uop = get<UnaryOperatorType>(t0.value);
+        if (uop == POSITIVE) {
+            return evalExpr(tokens,start+1,end);
+        }
+        return make_unique<UnaryExpr>(uop, (evalExpr(tokens,start+1,end)));
+    }
+
+    //# <id>([<expr>]);
+	if (t0.type == ID && t1.type == PARENTHESIS_OPEN && t_1.type == PARENTHESIS_CLOSE) {
+		auto args = vector<ExprPtr>();
+
+		if (size > 3) {
 			int depth = 0;
-			int p = 2;
-			int i = 2;
-			for (; i < stack.size() - 1; i++) {
-				TokenType t = stack[i]->getType();
-				checkDepth(t,depth);
-				if (depth == 0 && t == COMMA) {
-					params.push_back(dynamic_cast<Value*>(parseStatement(vector(stack.begin() + p, stack.begin() + i),line)));
+            size_t p = 2;
+            size_t i = start + 2;
+			for (; i < start + size -1; i++) {
+				const Token& t = tokens[start + i];
+				checkDepth(t.type,depth);
+				if (depth == 0 && t.type == COMMA) {
+					args.push_back(evalExpr(tokens, start + p, start + i));
 					p = i + 1;
 				}
 			}
-			params.push_back(dynamic_cast<Value*>(parseStatement(vector(stack.begin() + p, stack.begin() + i),line)));
+			args.push_back(evalExpr(tokens, start + p, start + i));
 		}
-		return new FuncCall(*dynamic_cast<IdentifierToken*>(stack[0]),params);
+		return make_unique<CallExpr>(get<unsigned int>(t0.value), std::move(args));
 	}
 
-	///Func Definition
-	if (st0 == FUNC && st1 == ID) {
-		auto body = new CodeBlock();
-		SizeToken* sizeToken = nullptr;
+
+    //# TEMPORARY DOES NOT WORK <expr>[<expr>]
+    if (t_1.type == BRACKET_CLOSE) {
+        int depth = 0;
+        for (size_t i = start + size - 1; i >= start; i--)
+        {
+            const TokenType t = tokens[i].type;
+            checkDepth(t, depth);
+            if (depth == 0) {
+                return make_unique<AccessorExpr>(evalExpr(tokens,start, i), evalExpr(tokens, i+1, end-1));
+            }
+        }
+    }
+
+    //# (<expr>)
+    if (size >= 3 && t0.type == PARENTHESIS_OPEN && t_1.type == PARENTHESIS_CLOSE) {
+        int depth = 0;
+        for (size_t i = start+1; i < start + size - 1; i++) {
+            checkDepth(tokens[i].type,depth);
+            if(depth < 0) {
+                aThrowError(MISMATCHED_BRACKET, t0.line);
+            }
+        }
+        if (depth == 0)
+            return evalExpr(tokens, start +1, end +1);
+
+        aThrowError(MISMATCHED_BRACKET, t0.line);
+    }
+
+    aThrowError(UNKNOWN_STATEMENT, t0.line);
+	return nullptr;
+}
+
+StmtPtr evalStatement(const std::vector<Token> &tokens, size_t start, size_t end) {// NOLINT(*-no-recursion)
+
+	const size_t size = tokens.size()-start -end;
+	if (size == 0)aThrowError(ILLEGAL_EXPRESSION, -1);
+	const Token& t0 = tokens[start + 0];
+
+	if (size == 1) {
+		const unsigned int l = t0.line;
+		switch (t0.type) {
+		case RETURN:return make_unique<InterruptStmt>(RETURN, nullptr, l);
+		case STOP:return make_unique<InterruptStmt>(STOP, nullptr, l);
+		case SKIP:return make_unique<InterruptStmt>(SKIP, nullptr, l);
+		default: return make_unique<ExprStmt>(evalExpr(tokens,start+0,end+0), l);
+		}
+
+	}
+
+	const Token& t1 = tokens[start+1];
+	const Token& t_1 = tokens[start + size-1];
+
+	//# return <expr>;
+	if(t0.type == RETURN){
+		return make_unique<InterruptStmt>(RETURN, evalExpr(tokens,start+1,end+0), t1.line);
+	}
+
+	//# {[<stmt>]};
+	if (size >= 2 && t0.type == CURLY_OPEN && t_1.type == CURLY_CLOSE) {
+		std::vector<StmtPtr> stmts = evalStatements(tokens,start +1,end +1);
+		auto block = std::make_unique<Block>(t0.line);
+		block->body = std::move(stmts);
+		return block;
+	}
+
+	//# fn <id> ([<type <id>]) \: <type>\ <stmt>;
+	if (t0.type == FUNC && t1.type == ID) {
+
+        auto body = make_unique<Block>(t0.line);
+
+        AsmSize paramSize{};
 		AsmSize returns{};
 		int params = 0;
-		int bi = -1;
 		int depth = 0;
-		for (int i = 2; i < stack.size(); i++) {
-			const TokenType t = stack[i]->getType();
-			if (t == CURLY_OPEN && depth == 0) {
-				bi = i;
-			}
-			if(t == COLON && depth == 0 && bi == -1)
+        size_t i = start + 2;
+        for (; i < start + size; i++) {
+			const Token& t = tokens[i];
+            if(depth == 0) {
+                if(i != start + 2) {
+                    if (t.type == COLON) {
+                        returns = get<AsmSize>(tokens[i + 1].value);
+                    }
+                    i += 2;
+                    break;
+                }
+            }
+            else if (depth > 0)
 			{
-				returns = dynamic_cast<SizeToken*>(stack[i+1])->value;
-			}
-			if (depth == 1 && bi == -1)
-			{
-				if(stack[i]->getType() == SIZE_T){
-					sizeToken = dynamic_cast<SizeToken*>(stack[i]);
+				if(t.type == SIZE_T){
+                    paramSize = get<AsmSize>(t.value);
 				}
-				if(stack[i]->getType() == ID && sizeToken != nullptr){
-					auto idt = dynamic_cast<IdentifierToken*>(stack[i]);
-					body->code.push_back(new Assignment(*idt,new Size(sizeToken->value),EQUAL, false));
+				if(t.type == ID){
+                    if(paramSize.sz == 0) aThrowError(UNKNOWN_VALUE, t.line);
+                    body->body.push_back(make_unique<AssignStmt>(get<unsigned int>(t.value),make_unique<SizeExpr>(paramSize),false, t.line));
 					params++;
 				}
 			}
-			checkDepth(t,depth);
+            else {
+                aThrowError(MISMATCHED_BRACKET,t1.line);
+            }
+			checkDepth(t.type,depth);
 		}
-		auto bd = dynamic_cast<CodeBlock*>(parseStatement(vector(stack.begin() + bi, stack.end()),line));
-		for(auto ln : bd->code)
-		{
-			body->code.push_back(ln);
-		}
-		return new Func(*dynamic_cast<IdentifierToken*>(stack[1]), body,returns,params);
+        body->body.push_back(evalStatement(tokens, start + i, end));
+        return make_unique<FuncStmt>(get<unsigned int>(t1.value), std::move(body),returns, params,t0.line);
 	}
 
-	//Array def
+    /*   Array [[<expr>]]
 	if(st0 == SIZE_T && st1 == BRACKET_OPEN && stb == BRACKET_CLOSE){
 		auto values = vector<Value*>();
 		if (stack.size() > 3) {
@@ -121,422 +247,246 @@ Statement* parseStatement(vector<Token*> stack, const unsigned int line) { // NO
 		}
 		return new Array(values, dynamic_cast<SizeToken*>(stack[0])->value);
 	}
+*/
 
+    //# <id> = <expr>;
+	if (size >= 3 && t0.type == ID && t1.type == ASSIGN) {
+        MultipleOperatorType op = get<MultipleOperatorType>(t1.value);
+        MultipleOperatorType _op = NONE_BI_OPERATOR;
+        if(op == DIVIDE){
+            op = MULTIPLY;
+            _op = DIVIDE;
+        }
+        if(op == MINUS){
+            op = PLUS;
+            _op = MINUS;
+        }
 
-	/// Variable Assignment
-	if (size >= 3 && st0 == ID && st1 == ASSIGN) {
-		AssignmentType at = dynamic_cast<AssignToken*>(stack[1])->value;
-		if (at == DIVIDE_EQUAL) {
-			auto invop = vector<Value*>();
-			invop.push_back( dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 2, stack.end()),line)));
-			auto op = vector<Value*>();
-			op.push_back(new Reference(dynamic_cast<IdentifierToken*>(stack[0])->value));
+        if(_op != NONE_BI_OPERATOR){
+            auto _operand = vector<ExprPtr>();
+            _operand.push_back(evalExpr(tokens,start + 2,end));
+            auto operand = vector<ExprPtr>();
+            operand.push_back(make_unique<ReferenceExpr>(get<unsigned int>(t0.value)));
 
-			return new Assignment(
-				*dynamic_cast<IdentifierToken*>(stack[0]),
-				new MultipleOperation(
-					MULTIPLY,
-					op,
-					invop
-					),
-				EQUAL, false
-			);
-		}
-		if (at == MINUS_EQUAL) {
-			auto invop = vector<Value*>();
-			invop.push_back( dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 2, stack.end()),line)));
-			auto op = vector<Value*>();
-			op.push_back(new Reference(dynamic_cast<IdentifierToken*>(stack[0])->value));
-
-			return new Assignment(
-				*dynamic_cast<IdentifierToken*>(stack[0]),
-				new MultipleOperation(
-					PLUS,
-					op,
-					invop
-					),
-				EQUAL, false
-			);
-		}
-		if (at == MODULO_EQUAL) {
-			auto op = vector<Value*>();
-			op.push_back(new Reference(dynamic_cast<IdentifierToken*>(stack[0])->value));
-			op.push_back(dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 2, stack.end()),line)));
-
-			return new Assignment(
-				*dynamic_cast<IdentifierToken*>(stack[0]),
-				new MultipleOperation(
-					MODULO,
-					op,
-					vector<Value*>()
-					),
-				EQUAL, false
-			);
-
-		}
-		if (at == MULTIPLY_EQUAL) {
-			auto op = vector<Value*>();
-			op.push_back(new Reference(dynamic_cast<IdentifierToken*>(stack[0])->value));
-			op.push_back(dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 2, stack.end()),line)));
-
-			return new Assignment(
-				*dynamic_cast<IdentifierToken*>(stack[0]),
-				new MultipleOperation(
-					MULTIPLY,
-					op,
-					vector<Value*>()
-					),
-				EQUAL, false
-			);
-		}
-		if (at == PLUS_EQUAL) {
-			auto op = vector<Value*>();
-			op.push_back(new Reference(dynamic_cast<IdentifierToken*>(stack[0])->value));
-			op.push_back(dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 2, stack.end()),line)));
-
-			return new Assignment(
-				*dynamic_cast<IdentifierToken*>(stack[0]),
-				new MultipleOperation(
-					PLUS,
-					op,
-					vector<Value*>()
-					),
-				EQUAL, false
-			);
-		}
-
-		return new Assignment(
-		*dynamic_cast<IdentifierToken*>(stack[0]),
-		dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 2, stack.end()),line))
-		, at, false
-		);
+            return make_unique<AssignStmt>(
+                get<unsigned int>(t0.value),
+                make_unique<MultiExpr>(
+                    op,
+                    std::move(operand),
+                    std::move(_operand)
+                ),
+                false,
+                t0.line
+            );
+        }
+        else if(op != NONE_BI_OPERATOR){
+            auto operand = vector<ExprPtr>();
+            operand.push_back(make_unique<ReferenceExpr>(get<unsigned int >(t0.value)));
+            operand.push_back(evalExpr(tokens,start + 2,end));
+            return make_unique<AssignStmt>(
+                get<unsigned int>(t0.value),
+                make_unique<MultiExpr>(
+                    op,
+                    std::move(operand),
+                    vector<ExprPtr>()
+                ),
+                false,
+                t0.line
+            );
+        }
+        else{
+            return make_unique<AssignStmt>(
+                get<unsigned int>(t0.value),
+                evalExpr(tokens,start + 2,end),
+                false,
+                t0.line
+            );
+        }
 	}
 
-	/// Variable Assignment
-	if (size >= 4 && st0 == ATR && st1 == ID) {
-		AssignmentType at = dynamic_cast<AssignToken*>(stack[2])->value;
-		if(at == EQUAL)
-		{
-			return new Assignment(
-			*dynamic_cast<IdentifierToken*>(stack[1]),
-			dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 3, stack.end()),line))
-			, at
-			, true
-			);
-		}
-		aThrowError(ILLEGAL_OPERATION_ON_CONST,line);
+    //# @<id> = <expr>;
+	if (size >= 4 && t0.type == ATR && t1.type == ID) {
+        return make_unique<AssignStmt>(get<unsigned int>(t1.value),evalExpr(tokens,start + 3,end),true,t0.line);
 	}
 
-	//Looooooooooooop
-	if( st0 == LOOP)
-	{
-		int colon = -1;
-		Value* Start = nullptr;
-		Value* Till = nullptr;
-		IdentifierToken id;
-		CodeBlock* body = nullptr;
+	//# loop <expr>:/=/<expr>/:<expr>/ with <id> <stmt>;
+	if( t0.type == LOOP)
+    {
+        std::size_t colon1 = 0, colon2 = 0, with = 0;   // 0 = not found
 
 		int depth = 0;
-		for (int i = 1; i < stack.size(); i++)
+        for (std::size_t i = start + 1; i < start + size; ++i) {
+
+            TokenType t = tokens[i].type;
+            checkDepth(t, depth);
+            if (depth != 0) continue;
+            if (t == WITH) {
+                with = i;
+                break;
+            }
+            if (t == COLON) {
+                if (!colon1) colon1 = i;
+                else if (!colon2) colon2 = i;
+                else throw std::runtime_error("too many ':' in loop");
+            }
+
+
+        }
+
+        if (!colon1 || !with ||  tokens[with + 1].type != ID)
+            throw std::runtime_error("expected: loop a:[=]b[:step] with name statement, line " +
+                                     std::to_string(t0.line));
+
+        bool inclusive = tokens[colon1 + 1].type == ASSIGN;
+        std::size_t toStart = colon1 + (inclusive ? 2 : 1);
+        std::size_t toEnd = colon2 ? colon2 : with;
+
+        ExprPtr from = evalExpr(tokens, start + 1, colon1);
+        ExprPtr to = evalExpr(tokens, toStart, toEnd);
+        ExprPtr step;
+        if (colon2) step = evalExpr(tokens, colon2 + 1, with);
+
+        unsigned int iter = get<unsigned int>(tokens[with + 1].value);
+        BlockPtr loopBlock = make_unique<Block>(t0.line);
+
+        loopBlock->body.push_back(make_unique<AssignStmt>(
+                iter, std::move(from), false, t0.line
+                ));
+
+        StmtPtr body = evalStatement(tokens, with + 2, end);
+        BlockPtr bodyBlock;
+        if (body->kind == Stmt::Kind::Block) {
+            bodyBlock.reset(dynamic_cast<Block*>(body.release()));
+        } else {
+            bodyBlock = std::make_unique<Block>(body->line);
+            bodyBlock->body.push_back(std::move(body));
+        }
+
+        if (!step) step = std::make_unique<LiteralExpr>(1);
+
+        StmtPtr increment = std::make_unique<AssignStmt>(
+                iter,
+                std::make_unique<MultiExpr>(
+                        PLUS,
+                        exprs(std::make_unique<ReferenceExpr>(iter), std::move(step)),
+                        std::vector<ExprPtr>{}),
+                false, t0.line);
+
+        loopBlock->body.push_back(std::make_unique<WhileStmt>(
+                std::make_unique<MultiExpr>(
+                        inclusive ? SMALLER_THAN_EQUAL : SMALLER_THAN,
+                        exprs(std::make_unique<ReferenceExpr>(iter), std::move(to)),
+                        std::vector<ExprPtr>{}),
+                std::move(bodyBlock), t0.line, std::move(increment)));
+
+        return loopBlock;
+    }
+
+
+    //# while <expr> {[<stmt>]};
+	if (t0.type == WHILE) {
+		ExprPtr con;
+		BlockPtr while_b;
+		for (size_t i = 1+start; i < start + size; i++)
 		{
-			checkDepth(stack[i]->getType(),depth);
-			depth = abs(depth);
-			if(depth == 0)
+			if(tokens[i].type == CURLY_OPEN)
 			{
-				if(stack[i]->getType() == COLON && Start == nullptr)
-				{
-					Start = dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 1, stack.begin() + i),line));
-					colon = i;
-				}
-				if(Start != nullptr && stack[i]->getType() == WITH)
-				{
-					Till = dynamic_cast<Value*>(parseStatement(vector(stack.begin() + colon + 1, stack.begin() + i),line));
-					id = *dynamic_cast<IdentifierToken*>(stack[i+1]);
-					body = new CodeBlock(parseStatement(vector(stack.begin() + i + 2, stack.end()),line));
-					break;
-				}
-			}
-		}
-		if(body != nullptr && Start != nullptr && Till != nullptr)
-		{
-			body->code.push_back(new Assignment(id,new Int(1),PLUS_EQUAL, false));
-
-			auto lines = vector<Statement*>();
-			lines.push_back(new Assignment(id,Start,EQUAL, false));
-			lines.push_back(
-				new WhileStatement(
-					new MultipleOperation(
-						SMALLER_THAN,
-						vector<Value*>{new Reference(id.value),Till},
-						vector<Value*>()
-					),
-					body
-				)
-			);
-
-			return new CodeBlock(lines);
-		}
-	}
-
-	//qooooooooooooo_| 
-	if( st0 == POOL)
-	{
-		int colon = -1;
-		Value* Start = nullptr;
-		Value* Till = nullptr;
-		IdentifierToken id;
-		CodeBlock* body = nullptr;
-
-		int depth = 0;
-		for (int i = 1; i < stack.size(); i++)
-		{
-			checkDepth(stack[i]->getType(),depth);
-			depth = abs(depth);
-			if(depth == 0)
-			{
-				if(stack[i]->getType() == COLON && Start == nullptr)
-				{
-					Start = dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 1, stack.begin() + i),line));
-					colon = i;
-				}
-				if(Start != nullptr && stack[i]->getType() == WITH)
-				{
-					Till = dynamic_cast<Value*>(parseStatement(vector(stack.begin() + colon + 1, stack.begin() + i),line));
-					id = *dynamic_cast<IdentifierToken*>(stack[i+1]);
-					body = new CodeBlock(parseStatement(vector(stack.begin() + i + 2, stack.end()),line));
-					break;
-				}
-			}
-		}
-		if(body != nullptr && Start != nullptr && Till != nullptr)
-		{
-			body->code.push_back(new Assignment(id,new Int(1),MINUS_EQUAL, false));
-
-			auto lines = vector<Statement*>();
-			lines.push_back(new Assignment(id,Start,EQUAL, false));
-			lines.push_back(
-				new WhileStatement(
-					new MultipleOperation(
-						GREATER_THAN,
-						vector<Value*>{new Reference(id.value),Till},
-						vector<Value*>()
-					),
-					body
-				)
-			);
-
-			return new CodeBlock(lines);
-		}
-	}
-
-	///While
-	if (st0 == WHILE) {
-		Value* con = nullptr;
-		CodeBlock* whileb = nullptr;
-		for (int i = 1; i < stack.size(); i++)
-		{
-			if(stack[i]->getType() == CURLY_OPEN)
-			{
-				con = dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 1, stack.begin() + i),line));
-				whileb = new CodeBlock(parseStatement(vector(stack.begin() + i, stack.end()),line));
+                con = evalExpr(tokens,start + 1, i);
+                while_b.reset(dynamic_cast<Block*>(evalStatement(tokens, i, end).release() ));
 				break;
 			}
 		}
 
-		if(con != nullptr && whileb != nullptr)
-			return new WhileStatement(con, whileb);
+		if(con != nullptr && while_b != nullptr)
+            return make_unique<WhileStmt>(std::move(con), std::move(while_b), t0.line);
+
+        throw runtime_error("expected: while <expr> {<stmt>}, line " + std::to_string(t0.line));
 	}
 
-	///If
-	if (st0 == IF) {
-		Value* con;
-		CodeBlock* ifb;
-		CodeBlock* elseb = nullptr;
+    //# if <expr> : <stmt> /else <stmt>/;
+    //# if <expr> {[<stmt>]} /else <stmt>/;
+	if (t0.type == IF) {
+		ExprPtr condition;
+		StmtPtr if_b;
+        StmtPtr else_b;
 
-
-		int ifstart = -1;
-		int elsestart = -1;
-		for (int i = 1; i < stack.size(); i++)
+        size_t condition_end = -1;
+        size_t if_start = -1;
+        size_t else_start = -1;
+        int depth = 0;
+		for (size_t i = start+1; i < start + size; i++)
 		{
-			if(ifstart == -1 && stack[i]->getType() == CURLY_OPEN)
-				ifstart = i;
-			else if(stack[i]->getType() == ELSE)
+            const Token& ti = tokens[i];
+			if(if_start == -1 && depth == 0 ){
+                if(tokens[i].type == CURLY_OPEN){
+                    if_start = i;
+                    condition_end = i;
+                }
+                else if(tokens[i].type == COLON){
+                    if_start = i + 1;
+                    condition_end = i;
+                }
+            }
+			else if(ti.type == ELSE && depth == 0)
 			{
-				elsestart = i;
+                else_start = i + 1;
 				break;
 			}
+            checkDepth(ti.type,depth);
 		}
-		con = dynamic_cast<Value*>(parseStatement(vector(stack.begin() + 1, stack.begin() + ifstart),line));
-		if(elsestart == -1)
-			ifb = new CodeBlock(parseStatement(vector(stack.begin() + ifstart, stack.end()),line));
+        condition = evalExpr(tokens,start+1, condition_end);
+		if(else_start == -1)
+            if_b = evalStatement(tokens, if_start, end);
 		else
 		{
-			ifb = new CodeBlock(parseStatement(vector(stack.begin() + ifstart, stack.begin() + elsestart),line));
-			elseb = new CodeBlock(parseStatement(vector(stack.begin() + elsestart +1, stack.end()),line));
+            if_b = evalStatement(tokens, if_start, else_start - 1);
+            else_b = evalStatement(tokens, else_start, end);
 		}
-
-
-		if(con != nullptr)
-			return new IfStatement(con, ifb, elseb);
-	}
-
-	///Parenthesis
-	if (size >= 3 && st0 == PARENTHESIS_OPEN && stb == PARENTHESIS_CLOSE) {
-			int depth = 0;
-			for (int i = 1; i < stack.size() - 1; i++) {
-				checkDepth(stack[i]->getType(),depth);
-
-				depth = abs(depth);
-			}
-			if (depth == 0)
-				return parseStatement(vector(stack.begin() + 1, stack.end() - 1),line);
-		mismatched = true;
-	}
-
-	//Accessor
-	if (stb == BRACKET_CLOSE) {
-		int depth = 0;
-		for (int i = stack.size() - 1; i >= 0; i--)
-		{
-			const TokenType toktype = stack[i]->getType();
-			checkDepth(toktype, depth);
-			if (depth == 0) {
-				return new Accessor(dynamic_cast<Value*>(
-					parseStatement(
-						vector(
-							stack.begin(),
-							stack.begin() + i),
-						line)), dynamic_cast<Value*>(
-							parseStatement(
-								vector(
-									stack.begin() + i + 1,
-									stack.end() - 1),
-								line)
-							));
-			}
-		}
+		if(condition != nullptr)
+			return make_unique<IfStmt>(std::move(condition), std::move(if_b), std::move(else_b), t0.line);
+        aThrowError(UNKNOWN_STATEMENT, t0.line);
 	}
 
 
-	///Binary Operation 
-	if (size >= 3) {
-		int i = 0;
-		int depth = 0;
-		vector<int> tokenIdx;
-		tokenIdx.push_back(-1);
-		MultipleOperatorType bot = NONE_BI_OPERATOR;
-		MultipleOperatorType _bot = NONE_BI_OPERATOR;
 
-		for (Token* t : stack) {
-				checkDepth(t->getType(),depth);
-			if (t->getType() ==  OPERATOR) {
-				if (i != 0 && depth == 0) {
-					MultipleOperatorType tt = dynamic_cast<OperatorToken*>(t)->biValue;
-					if (tt == MINUS) tt = PLUS;
-					if (tt == DIVIDE) tt = MULTIPLY;
-					if (bot == NONE_BI_OPERATOR || tt < bot) bot = tt;
-				}
-			}
-			i++;
-		}
-
-		if (bot == PLUS) _bot = MINUS;
-		if (bot == MULTIPLY) _bot = DIVIDE;
-		i = 0;
-		for (Token* t : stack)
-		{
-			checkDepth(t->getType(), depth);
-			if (t->getType() == OPERATOR)
-			{
-				MultipleOperatorType mop = dynamic_cast<OperatorToken*>(t)->biValue;
-				if (i != 0 && depth == 0) {
-					if (mop == bot) {
-						tokenIdx.push_back(i);
-					}
-					else if (mop == _bot) {
-						tokenIdx.push_back(-i);
-					}
-				}
-			}
-			i++;
-		}
-
-		tokenIdx.push_back(i);
-
-		if (bot != NONE_BI_OPERATOR) {
-			vector<Value*> operands;
-			vector<Value*> invoperands;
-
-
-			for (size_t j = 0; j < tokenIdx.size()-1; j++)
-			{
-				if (tokenIdx[j] > 0 || j == 0) {
-					operands.push_back(dynamic_cast<Value*>(parseStatement(vector(
-						stack.begin() + (tokenIdx[j] + 1),
-						stack.begin() + abs(tokenIdx[j + 1])
-					),line)));
-				}
-				else {
-					invoperands.push_back(dynamic_cast<Value*>(parseStatement(vector(
-						stack.begin() + (abs(tokenIdx[j]) + 1),
-						stack.begin() + abs(tokenIdx[j + 1])
-					),line)));
-				}
-			}
-
-			return new MultipleOperation(bot, operands, invoperands);
-		}
-	}
-
-	///Unary Operation 
-	if (size >= 2 && st0 == OPERATOR) {
-		UnaryOperatorType uop = dynamic_cast<OperatorToken*>(stack[0])->uValue;
-		if (uop == POSITIVE) {
-			return parseStatement(vector(stack.begin() + 1, stack.end()),line);
-		}
-		return new UnaryOperation(uop,dynamic_cast<Value*>( parseStatement(vector(stack.begin() + 1, stack.end()),line)));
-	}
-	if(mismatched)
-		aThrowError(MISMATCHED_BRACKET,line);
-	aThrowError(UNKNOWN_STATEMENT,line);
 	return nullptr;
 }
 
-vector<Statement*> parse(const vector<Token*>& stack) { // NOLINT(*-no-recursion)
-	auto statements = vector<Statement*>();
-	auto subStack = vector<Token*>();
+//Ultra old code refactored but might be complete BS
+vector<StmtPtr> evalStatements(const std::vector<Token>& tokens){// NOLINT(*-no-recursion)
+	auto statements = vector<StmtPtr>();
 
-	unsigned int line = -1;
+	auto subStack = vector<Token>();
+
 	int depth = 0;
 	bool shouldParse = false;
 	int i =0;
 
-	for (auto stackItem : stack) {
-		const TokenType sti = stackItem->getType();
+	for (const auto& token : tokens) {
+		const TokenType ti = token.type;
 
-		checkDepth(sti, depth);
+		checkDepth(ti, depth);
 
-		if (sti == LINE_END && depth == 0)
+		if (ti == LINE_END && depth == 0)
 		{
-			line = dynamic_cast<LineToken*>(stackItem)->line;
 			shouldParse = true;
 		}
 		else
 		{
-			subStack.push_back(stackItem);
-			if (sti == CURLY_CLOSE && depth == 0){
+			subStack.push_back(token);
+			if (ti == CURLY_CLOSE && depth == 0){
 				shouldParse = true;
 			}
 		}
+        // I tjink this code is usells?
 		if(!subStack.empty() )
-			if( subStack[0]->getType() == IF && i+1<stack.size())
-				if(stack[i+1]->getType() == ELSE)
+			if( subStack[0].type == IF && i+1<tokens.size())
+				if(tokens[i+1].type == ELSE)
 					shouldParse = false;
 		if (shouldParse) {
 			shouldParse = false;
 			if (!subStack.empty()) {
-				Statement* ret = parseStatement(subStack,line);
-				statements.push_back(ret);
+				statements.push_back(evalStatement(subStack,0,0));
 			}
 			subStack.clear();
 		}
@@ -544,4 +494,4 @@ vector<Statement*> parse(const vector<Token*>& stack) { // NOLINT(*-no-recursion
 	}
 
 	return statements;
-}*/
+}

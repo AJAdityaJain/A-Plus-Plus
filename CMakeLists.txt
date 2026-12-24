@@ -29,6 +29,7 @@ add_executable (appx
         src/DebugLogger.h
         src/Linker.h
         src/Linker.cpp
+        src/AstContextGen.h
 )
 
 if (CMAKE_VERSION VERSION_GREATER 3.12)
