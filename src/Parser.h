@@ -10,15 +10,12 @@
 #include <vector>
 #define logging
 
-// Same order as LiteralValue below
-enum class Type { Bool, Short, Int, Long, Float, Double, String, Unknown };
 using LiteralValue = variant<bool, int16_t, int32_t, int64_t,
                                   float, double, string>;
 
 struct Expr {
     enum class Kind { Literal, Size, Accessor, Reference, Call, Multi, Unary };
     const Kind kind;
-    Type type = Type::Unknown;   // filled in by the semantic check
 
     Expr(Kind k) : kind(k) {}
     virtual ~Expr() = default;
@@ -146,133 +143,50 @@ struct UnaryExpr : Expr {
     string to_string() override {
         return std::to_string(op) + right->to_string();
     }
-
 #endif
 };
 
-
-/////////////////////////////////
-struct Stmt {
-    enum class Kind { Block, Expression, Assign, While, If, Interrupt, Func };
-    const Kind kind;
-    unsigned line;
-
-    Stmt(Kind k, unsigned l) : kind(k), line(l) {}
 #ifdef logging
-    virtual string to_string() = 0;
+inline string tokenToString(const Token& t) {
+    return std::visit([](const auto& v) -> string {
+        using T = std::decay_t<decltype(v)>;
+        if constexpr (std::is_same_v<T, std::monostate>)
+            return "";
+        else if constexpr (std::is_same_v<T, string>)
+            return "\"" + v + "\"";
+        else if constexpr (std::is_same_v<T, AsmSize>)
+            return "size" + std::to_string(v.sz);
+        else
+            return std::to_string(v);   // numbers, bools and your plain enums
+    }, t.value);
+}
 #endif
+/////////////////////////////////ordered
+enum Rule { Block, Stop, Skip, Return, Const, While, If, Loop, Func, Assign, Expression};
+//enum class Rule { Block, Stop, Skip, Return, Const, While, If, Loop, Func, Assign, Expr };
+struct Stmt {
+    Rule rule;
+    unsigned line;
+    map<string, Token> toks;
+    map<string, ExprPtr> exprs;
+    vector<unique_ptr<Stmt>> items;         // list entries
+    map<string,unique_ptr<Stmt>> stmts;
+#ifdef logging
+    string to_string() const {
+        string out = "(rule" + std::to_string(rule);
+        for (const auto& [name, t] : toks)          out += " " + name + "=" + tokenToString(t);
+        for (const auto& [name, e] : exprs)out += " " + name + "=" + e->to_string();
+        for (const auto& [name, s] : stmts)out += " " + name + "=" + s->to_string();
+        for (const auto& s : items) out += " " + s->to_string();
+        return out + ")";
+    }
+#endif
+    Stmt(unsigned l): rule(Rule::Block), line(l) {}
     virtual ~Stmt() = default;
 };
 using StmtPtr = unique_ptr<Stmt>;
 
-struct Block : Stmt {
-    vector<StmtPtr> body;
-    explicit Block(unsigned l) : Stmt(Kind::Block, l) {}
-#ifdef logging
-    string to_string() override {
-        string result = "{\n";
-        for (const auto& stmt : body) {
-            result += stmt->to_string() + "\n";
-        }
-        result += "}";
-        return result;
-    }
-};
-#endif
-using BlockPtr = unique_ptr<Block>;
 
-struct ExprStmt : Stmt {
-    ExprPtr expr;
-    ExprStmt(ExprPtr e, unsigned l) : Stmt(Kind::Expression, l), expr(std::move(e)) {}
-#ifdef  logging
-    string to_string() override{
-        return expr->to_string();
-    }
-#endif
-};
-
-struct AssignStmt : Stmt {
-    unsigned int name;
-    ExprPtr value;
-    bool isConst;
-    AssignStmt(unsigned int n, ExprPtr v, bool c, unsigned l)
-        : Stmt(Kind::Assign, l), name((n)), value(std::move(v)), isConst(c) {}
-
-#ifdef logging
-    string to_string() override{
-        return "ref_v" + std::to_string(name) + "=" + value->to_string();
-    }
-#endif
-};
-struct WhileStmt : Stmt {
-    ExprPtr condition;
-    BlockPtr body;
-    StmtPtr step;   // may be null
-
-    WhileStmt(ExprPtr c, BlockPtr b, unsigned l, StmtPtr s = nullptr)
-            : Stmt(Kind::While, l), condition(std::move(c)),
-              body(std::move(b)), step(std::move(s)) {}
-#ifdef logging
-    string to_string() override{
-        return "while " + condition->to_string() +"\n"+ body->to_string()+"\n" + (step?step->to_string():"");
-    }
-#endif
-};
-struct IfStmt : Stmt {
-    ExprPtr condition;
-    StmtPtr thenBlock, elseBlock;   // elseBlock may be null
-    IfStmt(ExprPtr c, StmtPtr t, StmtPtr e, unsigned l)
-        : Stmt(Kind::If, l), condition(std::move(c)),
-          thenBlock(std::move(t)), elseBlock(std::move(e)) {}
-#ifdef logging
-    string to_string() override{
-        return "if " + condition->to_string() + "\n" + thenBlock->to_string() + (elseBlock? "else \n" + elseBlock->to_string():"");
-    }
-#endif
-};
-
-struct InterruptStmt : Stmt {
-    TokenType type;
-    ExprPtr value;   // may be null
-    InterruptStmt(TokenType t, ExprPtr v, unsigned l)
-        : Stmt(Kind::Interrupt, l), type(t), value(std::move(v)) {}
-
-#ifdef logging
-    string to_string() override{
-        return std::to_string(type) + (value?value->to_string():"");
-    }
-
-#endif
-};
-
-struct FuncStmt : Stmt {
-    unsigned int name;
-    int paramCount;
-    BlockPtr body;
-    AsmSize returns;
-    FuncStmt(unsigned int n, BlockPtr b, AsmSize r, int p, unsigned l)
-        : Stmt(Kind::Func, l), name(n), body(std::move(b)), returns(r), paramCount(p) {}
-
-#ifdef logging
-    string to_string() override{
-        return "ref_v"+std::to_string(name) + " r" + std::to_string(returns.sz) + "\n"+ body->to_string();
-    }
-#endif
-};
-template <typename... T>
-std::vector<ExprPtr> exprs(T&&... items) {
-    std::vector<ExprPtr> v;
-    v.reserve(sizeof...(items));
-    (v.push_back(std::forward<T>(items)), ...);
-    return v;
-}
 //       -------- Parser --------
-
-ExprPtr evalExpr(const std::vector<Token>& tokens, size_t start, size_t end);
 StmtPtr evalStatement(const std::vector<Token>& tokens, size_t start, size_t end);
 vector<StmtPtr> evalStatements(const std::vector<Token>& tokens, size_t start, size_t end);
-
-inline void checkDepth(TokenType tt, int& depth) {
-    if (tt == BRACKET_OPEN || tt == CURLY_OPEN || tt == PARENTHESIS_OPEN) ++depth;
-    else if (tt == BRACKET_CLOSE || tt == CURLY_CLOSE || tt == PARENTHESIS_CLOSE) --depth;
-}
